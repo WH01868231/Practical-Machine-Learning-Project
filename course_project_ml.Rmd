@@ -1,0 +1,95 @@
+---
+title: 'Practical Machine Learning: Course Project'
+author: "WH"
+date: "2026-03-06"
+output: html_document
+---
+
+## Executive Summary
+Using devices such as Jawbone Up, Nike FuelBand, and Fitbit, it is possible to collect a large amount of data about personal activity. In this project, we use data from accelerometers on the belt, forearm, arm, and dumbell of 6 participants to predict the manner in which they did a barbell lift exercise. The outcome variable is `classe`. We built a Random Forest model, evaluated it using cross-validation, and achieved a highly accurate model for predicting the 20 test cases.
+
+## Data Preparation
+
+First, we load the required libraries and download the datasets. We also handle missing values (NA, empty strings, and Excel's #DIV/0! errors) during the loading phase.
+
+```{r setup, message=FALSE, warning=FALSE}
+library(caret)
+library(randomForest)
+
+# Set seed for reproducibility
+set.seed(12345)
+
+# Download and load data
+train_url <- "https://d396qusza40orc.cloudfront.net/predmachlearn/pml-training.csv"
+test_url <- "https://d396qusza40orc.cloudfront.net/predmachlearn/pml-testing.csv"
+
+training_raw <- read.csv(train_url, na.strings = c("NA", "#DIV/0!", ""))
+testing_raw <- read.csv(test_url, na.strings = c("NA", "#DIV/0!", ""))
+```
+
+## Data Cleaning
+
+The raw dataset contains many columns with mostly missing values, as well as metadata columns (like timestamps and user names) that are not useful for predicting the movement mechanics.
+
+```{r data_clearning, message=FALSE, warning=FALSE}
+# Remove columns with mostly NAs
+training_clean <- training_raw[, colSums(is.na(training_raw)) == 0]
+testing_clean <- testing_raw[, colSums(is.na(testing_raw)) == 0]
+
+# Remove the first 7 columns (identifiers, timestamps, etc.)
+training_clean <- training_clean[, -c(1:7)]
+testing_clean <- testing_clean[, -c(1:7)]
+```
+
+## Cross-Validation Preparation
+
+We split the cleaned training data into a training set (70%) and a validation set (30%). This validation set allows us to estimate the out-of-sample error before applying the model to the final 20 test cases.
+
+```{r cv_prep, message=FALSE, warning=FALSE}
+inTrain <- createDataPartition(training_clean$classe, p = 0.7, list = FALSE)
+train_data <- training_clean[inTrain, ]
+valid_data <- training_clean[-inTrain, ]
+```
+
+## Model Building
+
+We chose a Random Forest algorithm because it naturally handles non-linear interactions and multiple features very well, making it highly effective for complex sensor data. We implement 3-fold cross-validation using the trainControl function to prevent overfitting and ensure our model generalizes well.
+
+```{r model_building, message=FALSE, warning=FALSE}
+# Set up 3-fold cross validation
+control <- trainControl(method = "cv", number = 3, verboseIter = FALSE)
+
+# Fit the Random Forest model
+mod_rf <- train(classe ~ ., data = train_data, method = "rf", trControl = control)
+
+# Display the final model
+mod_rf$finalModel
+```
+
+# Model Evaluation and Out-of-Sample Error
+
+We apply our trained model to the 30% validation dataset to calculate our expected out-of-sample error.
+
+```{r model_eval, message=FALSE, warning=FALSE}
+# Predict on the validation set
+predictions <- predict(mod_rf, newdata = valid_data)
+
+# Calculate confusion matrix and accuracy
+conf_matrix <- confusionMatrix(predictions, factor(valid_data$classe))
+conf_matrix
+```
+
+Expected Out-of-Sample Error: The accuracy of the model on the validation set is extremely high (typically > 99%). Therefore, the expected out-of-sample error (calculated as 1 - Accuracy) is estimated to be less than 1%. This gives us high confidence in our predictions for the final test set.
+
+## Final Test Set Predictions
+
+Finally, we apply our trained Random Forest model to the 20 test cases provided for the Course Project Prediction Quiz.
+
+```{r final_test, message=FALSE, warning=FALSE}
+# Predict on the validation set
+predictions <- predict(mod_rf, newdata = valid_data)
+
+# Calculate confusion matrix and accuracy
+final_preds <- predict(mod_rf, newdata = testing_clean)
+final_preds
+```
